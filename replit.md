@@ -1,44 +1,54 @@
-# [Project name]
+# Bot Salas Vortex
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Bot do Discord para gerenciamento de salas de jogo, com sistema de saldo, modos de jogo selecionáveis e painel de controle interativo.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server + Discord bot (port 5000)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required env: `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
+- Discord: discord.js v14
 - Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/api-server/src/bot/` — toda a lógica do bot
+  - `data.ts` — dados em memória: saldos, salas, modos de jogo
+  - `commands.ts` — handlers de slash commands e interações
+  - `embeds.ts` — builders de embeds e componentes Discord
+  - `index.ts` — inicialização do client Discord e roteamento de eventos
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Bot e API Express rodam no mesmo processo para simplicidade
+- Dados em memória (Map) — reiniciar o servidor zera saldos/salas. Adicionar DB se necessário.
+- Slash commands registrados globalmente no boot (pode demorar até 1h para propagar em novos servidores)
+- Cada sala tem ID único interno + ID/senha do jogo gerados aleatoriamente
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- `/criar` — abre menu de seleção de modo de jogo (efêmero)
+- `/saldo` — mostra saldo atual em "salas"
+- `/addsaldo @user quantidade` — admin adiciona saldo a um usuário
+- Fluxo: selecionar modo → confirmar com preview de custo → painel da sala com botões (Iniciar, Expulsar, Enviar Sala, ID E SENHA)
+- Novos usuários começam com 10 salas de saldo
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Bot em português (pt-BR)
+- Interface inspirada no "Salas Bot Vortex" original
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Slash commands globais podem demorar até 1h para aparecer em servidores novos
+- Para testar instantaneamente: use comandos de guild (trocar `applicationCommands(clientId)` por `applicationGuildCommands(clientId, guildId)`)
+- Dados são perdidos ao reiniciar — adicionar PostgreSQL para persistência
 
 ## Pointers
 
