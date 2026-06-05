@@ -7,6 +7,7 @@ import {
   type ChatInputCommandInteraction,
   type StringSelectMenuInteraction,
   type ButtonInteraction,
+  type ModalSubmitInteraction,
 } from "discord.js";
 import { logger } from "../lib/logger.js";
 import { commands } from "./commands.js";
@@ -21,6 +22,7 @@ import {
   handleRoomKick,
   handleRoomSend,
   handleRoomCredentials,
+  handleCredentialsModalSubmit,
 } from "./commands.js";
 
 export async function startBot() {
@@ -32,7 +34,6 @@ export async function startBot() {
     return;
   }
 
-  // Register slash commands
   const rest = new REST().setToken(token);
   try {
     logger.info("Registering slash commands...");
@@ -72,6 +73,11 @@ export async function startBot() {
         else if (id.startsWith("room_kick:")) await handleRoomKick(btn);
         else if (id.startsWith("room_send:")) await handleRoomSend(btn);
         else if (id.startsWith("room_credentials:")) await handleRoomCredentials(btn);
+      } else if (interaction.isModalSubmit()) {
+        const modal = interaction as ModalSubmitInteraction;
+        if (modal.customId.startsWith("modal_credentials:")) {
+          await handleCredentialsModalSubmit(modal);
+        }
       }
     } catch (err) {
       logger.error({ err }, "Error handling interaction");

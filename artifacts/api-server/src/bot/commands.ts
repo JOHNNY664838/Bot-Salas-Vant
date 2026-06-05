@@ -1,8 +1,13 @@
 import {
   SlashCommandBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  ActionRowBuilder,
   type ChatInputCommandInteraction,
   type StringSelectMenuInteraction,
   type ButtonInteraction,
+  type ModalSubmitInteraction,
   MessageFlags,
 } from "discord.js";
 import {
@@ -12,8 +17,6 @@ import {
   addBalance,
   createRoom,
   getRoom,
-  deleteRoom,
-  getRoomByMessageId,
   generateRoomCredentials,
 } from "./data.js";
 import {
@@ -24,6 +27,7 @@ import {
   buildRoomPanelEmbed,
   buildRoomPanelButtons,
   buildSelectedModeEmbed,
+  buildCredentialsAnnouncementEmbed,
 } from "./embeds.js";
 
 export const commands = [
@@ -40,7 +44,10 @@ export const commands = [
       opt.setName("usuario").setDescription("Usuário alvo").setRequired(true),
     )
     .addIntegerOption((opt) =>
-      opt.setName("quantidade").setDescription("Quantidade de salas").setRequired(true),
+      opt
+        .setName("quantidade")
+        .setDescription("Quantidade de salas")
+        .setRequired(true),
     ),
 ].map((c) => c.toJSON());
 
@@ -57,12 +64,9 @@ export async function handleCriar(interaction: ChatInputCommandInteraction) {
     return;
   }
 
-  const embed = buildModeSelectEmbed();
-  const menu = buildModeSelectMenu(userId);
-
   await interaction.reply({
-    embeds: [embed],
-    components: [menu],
+    embeds: [buildModeSelectEmbed()],
+    components: [buildModeSelectMenu(userId)],
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -124,18 +128,14 @@ export async function handleSelectMode(interaction: StringSelectMenuInteraction)
   const guildId = interaction.guildId!;
   const balance = getBalance(userId, guildId);
 
-  const selectedEmbed = buildSelectedModeEmbed(mode);
-  const confirmEmbed = buildConfirmEmbed(mode, balance);
-  const confirmButtons = buildConfirmButtons(userId, modeId);
-
   await interaction.update({
-    embeds: [selectedEmbed],
+    embeds: [buildSelectedModeEmbed(mode)],
     components: [],
   });
 
   await interaction.followUp({
-    embeds: [confirmEmbed],
-    components: [confirmButtons],
+    embeds: [buildConfirmEmbed(mode, balance)],
+    components: [buildConfirmButtons(userId, modeId)],
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -187,12 +187,9 @@ export async function handleConfirmRoom(interaction: ButtonInteraction) {
     components: [],
   });
 
-  const panelEmbed = buildRoomPanelEmbed(room);
-  const panelButtons = buildRoomPanelButtons(room.id);
-
   const panelMsg = await interaction.followUp({
-    embeds: [panelEmbed],
-    components: panelButtons,
+    embeds: [buildRoomPanelEmbed(room)],
+    components: buildRoomPanelButtons(room.id),
     flags: MessageFlags.Ephemeral,
   });
 
@@ -223,10 +220,7 @@ export async function handleRoomStart(interaction: ButtonInteraction) {
   const room = getRoom(roomId);
 
   if (!room) {
-    await interaction.reply({
-      content: "❌ Sala não encontrada.",
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply({ content: "❌ Sala não encontrada.", flags: MessageFlags.Ephemeral });
     return;
   }
 
@@ -294,6 +288,7 @@ export async function handleRoomSend(interaction: ButtonInteraction) {
   });
 }
 
+// Opens a modal where the user types the real room ID and password
 export async function handleRoomCredentials(interaction: ButtonInteraction) {
   const roomId = interaction.customId.split(":")[1]!;
   const room = getRoom(roomId);
@@ -305,14 +300,69 @@ export async function handleRoomCredentials(interaction: ButtonInteraction) {
 
   if (room.createdBy !== interaction.user.id) {
     await interaction.reply({
-      content: "❌ Apenas o criador pode ver as credenciais.",
+      content: "❌ Apenas o criador pode definir as credenciais.",
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
 
+  const modal = new ModalBuilder()
+    .setCustomId(`modal_credentials:${roomId}`)
+    .setTitle("🔑 Informar ID e Senha da Sala");
+
+  const idInput = new TextInputBuilder()
+    .setCustomId("sala_id")
+    .setLabel("ID da Sala (Free Fire)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("Ex: 721904")
+    .setValue(room.roomId)
+    .setRequired(true)
+    .setMaxLength(20);
+
+  const senhaInput = new TextInputBuilder()
+    .setCustomId("sala_senha")
+    .setLabel("Senha da Sala")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("Ex: 1234")
+    .setValue(room.password)
+    .setRequired(true)
+    .setMaxLength(20);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>().addComponents(idInput),
+    new ActionRowBuilder<TextInputBuilder>().addComponents(senhaInput),
+  );
+
+  await interaction.showModal(modal);
+}
+
+// Handles the modal submission — sends a public announcement embed in the channel
+export async function handleCredentialsModalSubmit(interaction: ModalSubmitInteraction) {
+  const roomId = interaction.customId.split(":")[1]!;
+  const room = getRoom(roomId);
+
+  if (!room) {
+    await interaction.reply({ content: "❌ Sala não encontrada.", flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const newRoomId = interaction.fields.getTextInputValue("sala_id").trim();
+  const newPassword = interaction.fields.getTextInputValue("sala_senha").trim();
+
+  // Update the stored credentials
+  room.roomId = newRoomId;
+  room.password = newPassword;
+
   await interaction.reply({
-    content: `🔑 **ID E SENHA da Sala**\n\n🔢 ID: \`${room.roomId}\`\n🔑 Senha: \`${room.password}\``,
+    content: "✅ Credenciais atualizadas! Enviando anúncio no canal...",
     flags: MessageFlags.Ephemeral,
   });
+
+  // Send a beautiful public embed in the channel
+  const channel = interaction.channel;
+  if (channel && "send" in channel && typeof channel.send === "function") {
+    await (channel as any).send({
+      embeds: [buildCredentialsAnnouncementEmbed(room, interaction.user)],
+    });
+  }
 }
